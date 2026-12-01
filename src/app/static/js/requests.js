@@ -112,6 +112,7 @@ const API = (() => {
       request(`./test_types/?test_type_id=${encodeURIComponent(id)}`, { method: "DELETE" }),
 
     /* ---------- Опыты ---------- */
+    getTestsTotal: () => request("./tests/count/"),
     getTests({ objectNumber, boreholeName, laboratoryNumber, testType, limit = 100, offset = 0 } = {}) {
       const params = new URLSearchParams();
       if (objectNumber) params.set("object_number", objectNumber);

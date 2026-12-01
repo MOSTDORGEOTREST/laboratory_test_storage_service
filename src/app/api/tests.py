@@ -39,6 +39,16 @@ async def get_tests(
         offset=offset
     )
 
+@router.get("/count/")
+async def count_tests(
+        response: Response,
+        service: TestService = Depends(get_test_service),
+        user: User = Depends(get_current_user),
+) -> dict[str, int]:
+    """Общее количество испытаний в базе лаборатории."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"total": await service.count_tests()}
+
 @router.post("/")
 async def create_test(
         data: TestCreate,

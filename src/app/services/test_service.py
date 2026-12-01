@@ -2,7 +2,7 @@ from typing import Optional, List
 from fastapi import status, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.future import select
-from sqlalchemy import update, delete
+from sqlalchemy import update, delete, func
 from sqlalchemy.dialects.postgresql import insert
 
 from exeptions import exception_not_found
@@ -52,6 +52,10 @@ class TestService:
         if not test:
             raise exception_not_found
         return test
+
+    async def count_tests(self) -> int:
+        result = await self.session.execute(select(func.count()).select_from(tables.Tests))
+        return result.scalar_one()
 
     async def get_tests(
             self,

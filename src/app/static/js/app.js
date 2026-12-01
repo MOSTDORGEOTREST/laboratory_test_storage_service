@@ -607,6 +607,7 @@
   };
 
   let testsFetchToken = 0;
+  let testsTotalFetchToken = 0;
 
   function visibleTests() {
     // Клиентская сортировка «новые сверху»; у старых записей timestamp может
@@ -669,39 +670,25 @@
     testsEls.moreRow.hidden = !state.testsHasMore;
   }
 
-  /* Точное количество опытов в базе: у бэка нет count-эндпоинта, поэтому
-     считаем бинарным поиском по offset дешёвыми запросами limit=1
-     (~2·log2(N) запросов даже для сотен тысяч записей). */
-  async function countTestsTotal(token) {
+  async function loadTestsTotal() {
+    const token = ++testsTotalFetchToken;
+    const stat = $("#stat-tests");
     try {
-      const exists = async (offset) =>
-        (await API.getTests({ limit: 1, offset })).length > 0;
-      let lo = Math.max(state.tests.length - 1, 0); // здесь строка точно есть
-      let hi = Math.max(256, (lo + 1) * 2);
-      while (await exists(hi)) {
-        if (token !== testsFetchToken) return null;
-        lo = hi;
-        hi *= 2;
-        if (hi > 2000000) break;
+      const data = await API.getTestsTotal();
+      if (token !== testsTotalFetchToken) return;
+      const total = data?.total;
+      if (!Number.isSafeInteger(total) || total < 0) {
+        throw new Error("Некорректное количество опытов");
       }
-      while (lo + 1 < hi) {
-        if (token !== testsFetchToken) return null;
-        const mid = Math.floor((lo + hi) / 2);
-        if (await exists(mid)) lo = mid; else hi = mid;
-      }
-      return hi;
-    } catch (_) { return null; }
-  }
-
-  function setTestsTotal(total) {
-    if (total < 1000) {
-      countUp($("#stat-tests"), total);
-      setTabCount("tests", String(total));
-    } else {
-      // больше тысячи — пишем в тысячах: «3+ тыс»
-      const thousands = Math.floor(total / 1000);
-      $("#stat-tests").textContent = `${thousands}+ тыс`;
-      setTabCount("tests", `${thousands}+ тыс`);
+      const label = total < 1000 ? String(total) : `${Math.floor(total / 1000)}+ тыс`;
+      stat.textContent = label;
+      stat.title = total.toLocaleString("ru-RU");
+      setTabCount("tests", label);
+    } catch (_) {
+      if (token !== testsTotalFetchToken) return;
+      stat.textContent = "—";
+      stat.title = "Не удалось загрузить количество опытов";
+      setTabCount("tests", "");
     }
   }
 
@@ -729,17 +716,6 @@
       state.testsHasMore = chunk.length === LIMIT;
       state.testsOffset += chunk.length;
       renderTests();
-      // Счётчики в hero и в табе — только для нефильтрованной выборки
-      const unfiltered = !state.filters.objectNumber && !state.filters.boreholeName && !state.filters.testType;
-      if (unfiltered && !append) {
-        if (!state.testsHasMore) {
-          setTestsTotal(state.tests.length); // всё уже загружено — число точное
-        } else {
-          countTestsTotal(token).then((total) => {
-            if (token === testsFetchToken && total != null) setTestsTotal(total);
-          });
-        }
-      }
     } catch (err) {
       if (token !== testsFetchToken) return;
       showError(err, "Не удалось загрузить опыты");
@@ -1034,6 +1010,7 @@
         await API.deleteTest(test.test_id);
         toast("success", "Опыт удалён", `ID ${test.test_id}`);
         closeDetail();
+        loadTestsTotal();
         loadTests();
       } catch (err) { showError(err, "Не удалось удалить опыт"); }
     });
@@ -1236,6 +1213,7 @@
         } else {
           await API.createTest(payload);
           toast("success", "Опыт создан");
+          loadTestsTotal();
         }
         closeModal();
         closeDetail();
@@ -1880,5 +1858,6 @@
 
   reloadObjects();
   reloadTypes();
+  loadTestsTotal();
   loadTests();
 })();
